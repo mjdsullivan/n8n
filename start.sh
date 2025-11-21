@@ -50,21 +50,21 @@ echo "🐍 Starting FastMCP server..."
 source venv/bin/activate
 
 # Check if already running
-if [ -f mcp_server.pid ]; then
-    OLD_PID=$(cat mcp_server.pid)
+if [ -f .pids/mcp_server.pid ]; then
+    OLD_PID=$(cat .pids/mcp_server.pid)
     if ps -p $OLD_PID > /dev/null 2>&1; then
         echo "⚠️  FastMCP server is already running (PID: $OLD_PID)"
         echo "   Run ./stop.sh first to restart it"
     else
         # PID file exists but process is dead, remove it
-        rm mcp_server.pid
-        nohup python mcp_server.py > mcp_server.log 2>&1 &
-        echo $! > mcp_server.pid
+        rm .pids/mcp_server.pid
+        nohup python mcp_server.py > logs/mcp_server.log 2>&1 &
+        echo $! > .pids/mcp_server.pid
         echo "✅ FastMCP server started (PID: $!)"
     fi
 else
-    nohup python mcp_server.py > mcp_server.log 2>&1 &
-    echo $! > mcp_server.pid
+    nohup python mcp_server.py > logs/mcp_server.log 2>&1 &
+    echo $! > .pids/mcp_server.pid
     echo "✅ FastMCP server started (PID: $!)"
 fi
 
@@ -74,7 +74,7 @@ echo ""
 echo "Services:"
 echo "  - n8n:        http://localhost:${N8N_PORT:-5678}"
 echo "  - Ollama:     http://localhost:${OLLAMA_PORT:-11434}"
-echo "  - FastMCP:    Port ${MCP_SERVER_PORT:-8000} (stdio mode)"
+echo "  - FastMCP:    Port ${MCP_SERVER_PORT:-8000}"
 echo ""
 echo "Useful commands:"
 echo "  ./status.sh  - Check service status"

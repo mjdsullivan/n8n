@@ -11,6 +11,7 @@ show_usage() {
     echo "  all      - Show all logs (default)"
     echo "  n8n      - Show n8n logs only"
     echo "  ollama   - Show Ollama logs only"
+    echo "  qdrant   - Show Qdrant logs only"
     echo "  mcp      - Show FastMCP server logs only"
     echo "  docker   - Show all Docker logs only"
     echo ""
@@ -18,7 +19,7 @@ show_usage() {
     echo "  --follow, -f  - Follow log output (live tail)"
     echo ""
     echo "Examples:"
-    echo "  ./logs.sh                # Show all logs"
+    echo "  ./logs.sh               # Show all logs"
     echo "  ./logs.sh n8n           # Show n8n logs"
     echo "  ./logs.sh ollama -f     # Follow Ollama logs"
     echo "  ./logs.sh mcp --follow  # Follow FastMCP logs"
@@ -60,12 +61,19 @@ case $SERVICE in
             docker-compose logs --tail=100 ollama
         fi
         ;;
+    qdrant)
+        if [ "$FOLLOW" = true ]; then
+            docker-compose logs -f qdrant
+        else
+            docker-compose logs --tail=100 qdrant
+        fi
+        ;;
     mcp)
-        if [ -f mcp_server.log ]; then
+        if [ -f logs/mcp_server.log ]; then
             if [ "$FOLLOW" = true ]; then
-                tail -f mcp_server.log
+                tail -f logs/mcp_server.log
             else
-                tail -100 mcp_server.log
+                tail -100 logs/mcp_server.log
             fi
         else
             echo "❌ FastMCP server log file not found"
@@ -86,8 +94,8 @@ case $SERVICE in
         echo ""
         echo "=== FastMCP Server Logs ==="
         echo ""
-        if [ -f mcp_server.log ]; then
-            tail -50 mcp_server.log
+        if [ -f logs/mcp_server.log ]; then
+            tail -50 logs/mcp_server.log
         else
             echo "❌ FastMCP server log file not found"
         fi
@@ -96,8 +104,8 @@ case $SERVICE in
             echo ""
             echo "Following all logs... (Ctrl+C to stop)"
             echo ""
-            if [ -f mcp_server.log ]; then
-                tail -f mcp_server.log &
+            if [ -f logs/mcp_server.log ]; then
+                tail -f logs/mcp_server.log &
                 MCP_TAIL_PID=$!
             fi
             docker-compose logs -f &

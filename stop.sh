@@ -5,16 +5,16 @@ echo "🛑 Stopping n8n + Ollama + FastMCP Server"
 echo ""
 
 # Stop FastMCP server
-if [ -f mcp_server.pid ]; then
-    PID=$(cat mcp_server.pid)
+if [ -f .pids/mcp_server.pid ]; then
+    PID=$(cat .pids/mcp_server.pid)
     if ps -p $PID > /dev/null 2>&1; then
         echo "🐍 Stopping FastMCP server (PID: $PID)..."
         kill $PID
-        rm mcp_server.pid
+        rm .pids/mcp_server.pid
         echo "✅ FastMCP server stopped"
     else
         echo "⚠️  FastMCP server not running (stale PID file)"
-        rm mcp_server.pid
+        rm .pids/mcp_server.pid
     fi
 else
     echo "⚠️  FastMCP server not running (no PID file)"

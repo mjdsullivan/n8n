@@ -1,6 +1,6 @@
-# n8n + Ollama + FastMCP Server
+# n8n + Ollama + Postgres + Qdrant + FastMCP Server
 
-This project sets up n8n workflow automation with Ollama (local LLM) running in Docker, plus a FastMCP server for file operations running locally.
+This project sets up n8n workflow automation with Ollama (local LLM), Postgres, and Qdrant running in Docker, plus a FastMCP server for file operations running locally.
 
 ## Components
 
@@ -9,14 +9,17 @@ This project sets up n8n workflow automation with Ollama (local LLM) running in 
 - **PostgreSQL**: Database for n8n (runs in Docker, persisted storage)
 - **Ollama**: Local LLM inference server with Qwen 2.5 7B (runs in Docker)
 - **Qdrant**: Vector database for AI/RAG workflows (runs in Docker, persisted storage)
-- **FastMCP Server**: File operations server with directory access control (runs locally, optional)
-- **LM Studio**: Desktop GUI for running LLMs (optional - install separately)
+- **FastMCP Server**: File operations server with directory access control (runs locally via stdio or web/SSE)
+- **Anthropic Monitoring**: Scripts to check Anthropic API key usage (`scripts/monitoring/`)
+  - Includes n8n workflow sample for automated monitoring
+  - Optional - only needed if using Anthropic APIs
 
 ## Prerequisites
 
 - **Docker** and **Docker Compose**
 - **Python 3.13+** (required for FastMCP server)
-  - The setup script will **automatically install** Python 3.13 if not found
+  - Version configurable via `PYTHON_VERSION` in `.env` (defaults to 3.13.1)
+  - The setup script will **automatically install** Python if not found
   - **No Homebrew required!** Uses `uv` (fast Python installer) or `pyenv`
   - Or install manually:
     - With Homebrew: `brew install python@3.13`
@@ -47,19 +50,11 @@ This will:
 
 ### 2. Configure Environment
 
-Edit `.env` to configure your settings:
+Copy `.env.example` to `.env` (if not done by setup) and configure:
+- Ports, MCP transport (`stdio`/`web`), directory permissions
+- Ollama model, Python version, API keys
 
-```bash
-# Edit the .env file
-nano .env  # or use your preferred editor
-```
-
-Important settings to configure:
-- Port numbers for n8n, Ollama, and FastMCP server
-- Read-only directories (RO_DIRECTORIES)
-- Read-write directories (RW_DIRECTORIES)
-- Ollama model to use (default: qwen2.5:7b)
-- Timezone
+See `.env.example` for all available settings and defaults.
 
 ### 3. Start All Services
 
@@ -88,39 +83,21 @@ This shows the status of all services and their URLs.
 - **Ollama API**: http://localhost:11434
 - **Qdrant Dashboard**: http://localhost:6333/dashboard
 - **PostgreSQL**: localhost:5432 (user: n8n, db: n8n)
-- **FastMCP Server**: Running in stdio mode (configured port in .env)
-- **LM Studio** (optional): Install from https://lmstudio.ai (provides API on localhost:1234)
+- **FastMCP Server**:
+  - stdio mode (default): For local MCP clients like Claude Desktop
+  - web mode: http://localhost:8000 (API), http://localhost:8001 (SSE streaming)
 
-## FastMCP Server Features
+## FastMCP Server
 
-The MCP server provides the following tools:
+**Documentation:** https://github.com/jlowin/fastmcp
 
-### `read_file(file_path: str) -> str`
-Read contents of a file (must be in RO or RW directories).
+The MCP server provides file operations (`read_file`, `write_file`, `list_directory`), command execution (`run_command`), and access control (`get_access_info`).
 
-### `list_directory(directory_path: str, pattern: Optional[str]) -> List[str]`
-List files in a directory with optional glob pattern filtering.
-
-### `write_file(file_path: str, content: str, create_dirs: bool = False) -> str`
-Write content to a file (must be in RW directories).
-
-### `run_command(command: str, working_directory: Optional[str], timeout: int = 30) -> dict`
-Execute shell commands (working directory must be in RW directories).
-
-### `get_access_info() -> dict`
-Get information about configured directory access permissions.
-
-## Directory Access Control
-
-Configure directory access in `.env`:
-
-- **RO_DIRECTORIES**: Comma-separated list of read-only directories
-- **RW_DIRECTORIES**: Comma-separated list of read-write directories
-
-Example:
+**Configure in `.env`:**
 ```env
-RO_DIRECTORIES=/Users/matt/Github
-RW_DIRECTORIES=/Users/matt/Github/n8n,/Users/matt/Documents/workspace
+MCP_RO_DIRECTORIES=/Users/matt/Github                    # Read-only access
+MCP_RW_DIRECTORIES=/Users/matt/Github/n8n                # Read-write access
+MCP_TRANSPORT=web                                        # "stdio" or "web"
 ```
 
 ## Access n8n
@@ -131,94 +108,26 @@ RW_DIRECTORIES=/Users/matt/Github/n8n,/Users/matt/Documents/workspace
 
 ## File Access from n8n
 
-n8n has **direct access** to your Mac filesystem via mounted volumes:
+**n8n Documentation:** https://docs.n8n.io/
 
-### Mounted Directories
+n8n has direct filesystem access via mounted volumes (see `docker-compose.yml:44-45`):
 
-- **`/mnt/user`** - Your entire home directory (`/Users/matt`) - **READ ONLY**
-  - Access any file: `/mnt/user/Documents/myfile.txt`
-  - Read code: `/mnt/user/Desktop/notes.txt`
+- **`/mnt/user`** → `/Users/matt` (read-only)
+- **`/mnt/workspace`** → `/Users/matt/Github` (read-write)
 
-- **`/mnt/workspace`** - Your Github directory (`/Users/matt/Github`) - **READ/WRITE**
-  - Read files: `/mnt/workspace/n8n/README.md`
-  - Write files: `/mnt/workspace/output/data.json`
-  - Modify code: `/mnt/workspace/myproject/config.yml`
-
-### Using Files in n8n Workflows
-
-**Read a file:**
-1. Add "Read Binary Files" node
-2. File path: `/mnt/user/Documents/notes.txt` (read-only)
-3. Or: `/mnt/workspace/n8n/data.json` (read-write area)
-
-**Write a file:**
-1. Add "Write Binary File" node
-2. File path: `/mnt/workspace/output/result.txt`
-3. Only works in `/mnt/workspace` (read-write access)
-
-**Execute commands:**
-1. Add "Execute Command" node
-2. Command: `ls /mnt/user/Downloads`
-3. Or: `cat /mnt/workspace/README.md`
-
-**List files:**
-1. Add "Execute Command" node
-2. Command: `find /mnt/workspace -name "*.py"`
-3. Or: `ls -la /mnt/user/Documents`
+Use n8n's "Read/Write Binary Files" and "Execute Command" nodes with these paths.
 
 ## Using Services from n8n Workflows
 
-### LLM Services
+| Service | From n8n Container | From Host | Documentation |
+|---------|-------------------|-----------|---------------|
+| **Ollama** | `http://ollama:11434` | `http://localhost:11434` | [ollama.com/docs](https://github.com/ollama/ollama/blob/main/docs/api.md) |
+| **Claude API** | Direct API calls | Direct API calls | [docs.anthropic.com](https://docs.anthropic.com) |
+| **Qdrant** | `http://qdrant:6333` | `http://localhost:6333` | [qdrant.tech/docs](https://qdrant.tech/documentation/) |
+| **PostgreSQL** | `postgres:5432` | `localhost:5432` | [postgresql.org/docs](https://www.postgresql.org/docs/) |
+| **MCP (web mode)** | `http://host.docker.internal:8000` | `http://localhost:8000` (API)<br>`http://localhost:8001` (SSE) | [fastmcp](https://github.com/jlowin/fastmcp) |
 
-You have **two local LLM options** plus Claude API:
-
-#### Ollama (Qwen 2.5 7B) - Included in Stack
-From within n8n: `http://ollama:11434`
-
-```bash
-# Test from host
-curl http://localhost:11434/api/generate -d '{
-  "model": "qwen2.5:7b",
-  "prompt": "Why is the sky blue?"
-}'
-```
-
-#### LM Studio (Optional - Desktop App)
-1. Download from https://lmstudio.ai
-2. Install and run on your Mac
-3. Load any model from their library (browse hundreds of models)
-4. Start the local server (usually localhost:1234)
-5. From n8n, use: `http://host.docker.internal:1234`
-
-#### Claude API
-Use your Anthropic API key (already configured in environment).
-
-**All support OpenAI-compatible API format** for easy integration with n8n!
-
-### Qdrant (Vector Database)
-From within n8n, use: `http://qdrant:6333`
-
-Access dashboard from host: http://localhost:6333/dashboard
-
-Example - Create a collection:
-```bash
-curl -X PUT http://localhost:6333/collections/my_collection \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "vectors": {
-      "size": 1536,
-      "distance": "Cosine"
-    }
-  }'
-```
-
-### PostgreSQL
-From within n8n, use:
-- Host: `postgres`
-- Port: `5432`
-- Database: `n8n`
-- User: `n8n`
-- Password: (configured in .env)
+Ollama supports OpenAI-compatible API format.
 
 ## Management Scripts
 
@@ -295,98 +204,107 @@ docker-compose restart ollama
 docker-compose ps
 ```
 
+### Anthropic API Monitoring
+
+Monitor your Anthropic API usage to track costs:
+
+```bash
+# Run usage check manually
+cd scripts/monitoring
+./check_anthropic_usage.sh
+
+# Or run the Python script directly (requires venv activated)
+source venv/bin/activate
+python3 scripts/monitoring/anthropic_usage.py
+```
+
+**Automated Monitoring with n8n:**
+- Import the workflow: `workflow_samples/anthropic_usage_monitor_workflow_mcp.json`
+- Runs daily at 9 AM (configurable)
+- Checks usage against threshold ($40 default)
+- Sends alerts via webhook or email if exceeded
+- Requires `ANTHROPIC_API_KEY_ADMIN` in `.env`
+
 ## Troubleshooting
 
-### Python version error during setup
-The setup script will automatically install Python 3.13 (no Homebrew needed). If this fails:
+| Issue | Solution |
+|-------|----------|
+| **Python 3.13+ not found** | Run `./setup.sh` - auto-installs via `uv` or `pyenv`. Manual: [python.org/downloads](https://www.python.org/downloads/) |
+| **Package install fails** | `source venv/bin/activate && pip3 install -r requirements.txt` |
+| **Ollama model download fails** | Check disk space (4-8GB per model). See [Ollama docs](https://github.com/ollama/ollama/blob/main/docs/faq.md) |
+| **n8n can't connect to Ollama** | Use `http://ollama:11434` not `localhost` (Docker networking) |
+| **MCP permission errors** | Verify `.env` paths exist and are correct |
+| **Docker issues** | See [Docker docs](https://docs.docker.com/get-started/), run `docker-compose ps` |
 
-```bash
-# Option 1: Install via uv (recommended, no Homebrew needed)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv python install 3.13.1
+## Project Structure
 
-# Option 2: Install via pyenv (no Homebrew needed)
-curl https://pyenv.run | bash
-export PYENV_ROOT="$HOME/.pyenv"
-export PATH="$PYENV_ROOT/bin:$PATH"
-eval "$(pyenv init -)"
-pyenv install 3.13.1
-pyenv local 3.13.1
-
-# Option 3: Use Homebrew (if you have it)
-brew install python@3.13
-
-# Option 4: Download from Python.org
-# Visit: https://www.python.org/downloads/
-
-# Verify installation
-python3.13 --version
-```
-
-### Package installation fails (fastmcp not found)
-Ensure you're using Python 3.13+ and have activated the virtual environment:
-
-```bash
-source venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### Ollama model download fails
-Ensure you have enough disk space. Models can be 4-8GB each.
-
-### n8n can't connect to Ollama
-Use `http://ollama:11434` (service name) from within n8n, not `localhost`.
-
-### MCP server permission errors
-Check that the paths in your `.env` file are correct and that the directories exist.
-
-## File Structure
+Clean, organized directory layout for n8n + MCP + Anthropic monitoring.
 
 ```
-.
-├── docker-compose.yml       # Docker services configuration
-├── .env                     # Environment configuration (gitignored)
-├── .env.example             # Example environment file
-├── mcp_server.py            # FastMCP server implementation
-├── requirements.txt         # Python dependencies
-├── setup.sh                 # Initial setup script (with auto Python install)
-├── start.sh                 # Start all services
-├── stop.sh                  # Stop all services
-├── status.sh                # Check service status
-├── logs.sh                  # View logs
-├── .gitignore               # Git ignore rules
-├── .python-version          # pyenv Python version (gitignored, auto-created)
-├── venv/                    # Python virtual environment (gitignored)
-├── mcp_server.log           # FastMCP server logs (gitignored)
-├── mcp_server.pid           # FastMCP server PID file (gitignored)
-└── README.md                # This file
+n8n/
+├── docker-compose.yml              # Docker services configuration
+├── .env                           # Environment configuration (gitignored)
+├── .env.example                   # Example environment file
+│   ├── PYTHON_VERSION=3.13.1     # Configurable Python version
+│   ├── Port configurations
+│   ├── MCP directory permissions
+│   └── API keys
+│
+├── mcp_server.py                  # FastMCP server implementation
+├── requirements.txt               # Python dependencies (pinned versions)
+│
+├── setup.sh                       # Initial setup (auto Python 3.13+ install)
+├── start.sh                       # Start all services
+├── stop.sh                        # Stop all services
+├── status.sh                      # Check service status
+├── logs.sh                        # View logs
+│
+├── logs/                          # All application logs
+│   ├── mcp_server.log            # MCP server output
+│   └── anthropic-monitor.log     # Monitoring logs
+│
+├── .pids/                         # All process IDs
+│   └── mcp_server.pid            # MCP server process
+│
+├── scripts/                       # Utility scripts
+│   └── monitoring/               # Monitoring tools
+│       ├── anthropic_usage.py    # Check Anthropic API usage
+│       └── check_anthropic_usage.sh  # Wrapper script (executable)
+│
+├── workflow_samples/              # Example n8n workflows
+│   └── anthropic_usage_monitor_workflow_mcp.json
+│
+├── n8n-local-files/              # n8n file storage
+├── venv/                         # Python virtual environment (gitignored)
+├── .python-version               # pyenv Python version (auto-created)
+├── .gitignore                    # Git ignore rules
+└── README.md                     # This file
 ```
+
+### Key Features
+
+1. **Centralized Logs** - All logs in `logs/` directory
+2. **Centralized PIDs** - All process IDs in `.pids/` directory
+3. **Organized Scripts** - Monitoring tools in `scripts/monitoring/`
+4. **Clean Root** - No scattered log/pid files
+5. **Configurable Python** - Version specified in `.env`
+6. **Pinned Dependencies** - Locked versions in `requirements.txt`
 
 ## Data Persistence
 
-All data is persisted in Docker volumes:
+**Docker volumes** (see [Docker volumes docs](https://docs.docker.com/storage/volumes/)):
+- `postgres_data`, `qdrant_data`, `ollama_data`, `n8n_data`
 
-- **postgres_data**: n8n's workflow and execution data
-- **qdrant_data**: Vector embeddings and collections
-- **ollama_data**: Downloaded LLM models
-- **n8n_data**: n8n configuration and credentials
-
-To backup your data:
 ```bash
-docker-compose down
-docker run --rm -v n8n_postgres_data:/data -v $(pwd):/backup alpine tar czf /backup/backup.tar.gz /data
-```
-
-To remove all data (fresh start):
-```bash
+# Remove all data (fresh start)
 docker-compose down -v
 ```
 
-## Performance Notes for M2 Mac
+## Performance Notes
 
-- **qwen2.5:7b**: Best balance of speed and quality (~4.5GB)
-- **llama3.1:8b**: Very good performance, widely used (~4.7GB)
-- **mistral:7b**: Fastest option, still high quality (~4.1GB)
+**Recommended models for M2 Mac** (Metal acceleration enabled):
+- `qwen2.5:7b` (4.5GB) - Best balance
+- `llama3.1:8b` (4.7GB) - Popular, reliable
+- `mistral:7b` (4.1GB) - Fastest
 
-All models will use Apple Metal acceleration automatically in the Ollama Docker container.
+See [Ollama model library](https://ollama.com/library) for more options.

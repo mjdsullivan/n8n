@@ -48,8 +48,8 @@ else
 fi
 
 # Check FastMCP server
-if [ -f mcp_server.pid ]; then
-    PID=$(cat mcp_server.pid)
+if [ -f .pids/mcp_server.pid ]; then
+    PID=$(cat .pids/mcp_server.pid)
     if ps -p $PID > /dev/null 2>&1; then
         MCP_STATUS="✅ Running (PID: $PID)"
         MCP_PORT=${MCP_SERVER_PORT:-8000}

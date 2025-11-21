@@ -32,5 +32,6 @@ ollama_data/
 Thumbs.db
 
 # Logs and runtime files
-*.log
-*.pid
+logs/*.log
+.pids/*.pid
+

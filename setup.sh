@@ -1,25 +1,39 @@
 #!/bin/bash
-# Setup script for n8n + Ollama + FastMCP Server
+# Setup script for n8n + postgres + Qdrant + Ollama + FastMCP Server
 
 set -e
 
-echo "🔧 Setting up n8n + Ollama + FastMCP Server"
+echo "🔧 Setting up n8n + postgres + Qdrant + Ollama (via docker compose) + FastMCP Server locally"
 echo ""
+
+# Load Python version from .env if it exists, otherwise use default
+if [ -f .env ] && grep -q "PYTHON_VERSION" .env; then
+    PYTHON_VERSION=$(grep "PYTHON_VERSION" .env | cut -d '=' -f2)
+elif [ -f .env.example ] && grep -q "PYTHON_VERSION" .env.example; then
+    PYTHON_VERSION=$(grep "PYTHON_VERSION" .env.example | cut -d '=' -f2)
+else
+    PYTHON_VERSION="3.13.1"
+fi
+
+# Extract major.minor version from full version (e.g., 3.13.1 -> 3.13)
+PYTHON_MIN_VERSION=$(echo $PYTHON_VERSION | cut -d '.' -f1,2)
+PYTHON_MIN_MAJOR=$(echo $PYTHON_VERSION | cut -d '.' -f1)
+PYTHON_MIN_MINOR=$(echo $PYTHON_VERSION | cut -d '.' -f2)
 
 # Check Python version
 echo "🐍 Checking Python version..."
 
-# Try to find Python 3.13+ (prefer explicit versions)
+# Try to find Python ${PYTHON_MIN_VERSION}+ (prefer explicit versions)
 PYTHON_CMD=""
-for cmd in python3.13 python3.14 python3.15 python3; do
+for cmd in python${PYTHON_MIN_VERSION} python3 python; do
     if command -v $cmd &> /dev/null; then
-        PYTHON_VERSION=$($cmd -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
+        PYTHON_CURRENT_VERSION=$($cmd -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
         PYTHON_MAJOR=$($cmd -c 'import sys; print(sys.version_info.major)')
         PYTHON_MINOR=$($cmd -c 'import sys; print(sys.version_info.minor)')
 
-        if [ "$PYTHON_MAJOR" -ge 3 ] && [ "$PYTHON_MINOR" -ge 13 ]; then
+        if [ "$PYTHON_MAJOR" -ge "$PYTHON_MIN_MAJOR" ] && [ "$PYTHON_MINOR" -ge "$PYTHON_MIN_MINOR" ]; then
             PYTHON_CMD=$cmd
-            echo "   Found Python $PYTHON_VERSION ($cmd)"
+            echo "   Found Python $PYTHON_CURRENT_VERSION ($cmd)"
             echo "✅ Python version check passed"
             break
         fi
@@ -27,13 +41,13 @@ for cmd in python3.13 python3.14 python3.15 python3; do
 done
 
 if [ -z "$PYTHON_CMD" ]; then
-    echo "⚠️  Python 3.13+ not found"
+    echo "⚠️  Python ${PYTHON_MIN_VERSION}+ not found"
     if command -v python3 &> /dev/null; then
         CURRENT_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
         echo "   Current default Python version: $CURRENT_VERSION"
     fi
     echo ""
-    echo "🔧 Attempting to install Python 3.13..."
+    echo "🔧 Attempting to install Python ${PYTHON_VERSION}..."
     echo ""
 
     # Try uv first (no Homebrew needed, very fast)
@@ -46,18 +60,18 @@ if [ -z "$PYTHON_CMD" ]; then
     fi
 
     if command -v uv &> /dev/null; then
-        echo "📥 Installing Python 3.13.1 via uv (this may take a few minutes)..."
-        uv python install 3.13.1
+        echo "📥 Installing Python ${PYTHON_VERSION} via uv (this may take a few minutes)..."
+        uv python install ${PYTHON_VERSION}
 
-        # Use uv to create venv with Python 3.13
-        echo "🐍 Creating Python virtual environment with Python 3.13.1..."
-        uv venv venv --python 3.13.1
+        # Use uv to create venv with Python ${PYTHON_VERSION}
+        echo "🐍 Creating Python virtual environment with Python ${PYTHON_VERSION}..."
+        uv venv venv --python ${PYTHON_VERSION}
 
         # Activate and verify
         source venv/bin/activate
         PYTHON_CMD="python3"
-        PYTHON_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
-        echo "✅ Python $PYTHON_VERSION installed and venv created successfully via uv"
+        PYTHON_CURRENT_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
+        echo "✅ Python $PYTHON_CURRENT_VERSION installed and venv created successfully via uv"
 
         # Skip the venv creation later since we already did it
         VENV_CREATED=true
@@ -90,23 +104,23 @@ if [ -z "$PYTHON_CMD" ]; then
         fi
 
         if command -v pyenv &> /dev/null; then
-            # Install Python 3.13
-            echo "📥 Installing Python 3.13.1 via pyenv (this may take a few minutes)..."
-            pyenv install 3.13.1 --skip-existing
+            # Install Python ${PYTHON_VERSION}
+            echo "📥 Installing Python ${PYTHON_VERSION} via pyenv (this may take a few minutes)..."
+            pyenv install ${PYTHON_VERSION} --skip-existing
 
             # Set local Python version for this directory
-            pyenv local 3.13.1
+            pyenv local ${PYTHON_VERSION}
 
             # Update PYTHON_CMD to use pyenv's Python
             PYTHON_CMD="$(pyenv which python3)"
-            PYTHON_VERSION=$($PYTHON_CMD -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
-            echo "✅ Python $PYTHON_VERSION installed successfully via pyenv"
+            PYTHON_CURRENT_VERSION=$($PYTHON_CMD -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
+            echo "✅ Python $PYTHON_CURRENT_VERSION installed successfully via pyenv"
         else
-            echo "❌ Error: Failed to install Python 3.13 automatically"
+            echo "❌ Error: Failed to install Python ${PYTHON_VERSION} automatically"
             echo ""
-            echo "Please install Python 3.13 manually:"
+            echo "Please install Python ${PYTHON_VERSION} manually:"
             echo "   1. Download from: https://www.python.org/downloads/"
-            echo "   2. Or use Homebrew: brew install python@3.13"
+            echo "   2. Or use Homebrew: brew install python@${PYTHON_MIN_VERSION}"
             echo "   3. Then run this script again"
             exit 1
         fi
@@ -143,13 +157,13 @@ fi
 echo "📦 Installing Python dependencies..."
 source venv/bin/activate
 
-# Use uv if available (much faster), otherwise use pip
+# Use uv if available (much faster), otherwise use pip3
 if command -v uv &> /dev/null; then
     echo "   Using uv for faster installation..."
     uv pip install -r requirements.txt
 else
-    pip install --upgrade pip
-    pip install -r requirements.txt
+    pip3 install --upgrade pip
+    pip3 install -r requirements.txt
 fi
 echo "✅ Python dependencies installed"
 

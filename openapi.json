@@ -1,0 +1,330 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "MCP Server HTTP Wrapper",
+        "version": "0.1.0"
+    },
+    "paths": {
+        "/api/run-command": {
+            "post": {
+                "summary": "Http Run Command",
+                "description": "HTTP endpoint to run commands via the MCP server.\nThis allows n8n and other tools to easily call the MCP server.",
+                "operationId": "http_run_command_api_run_command_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RunCommandRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/read-file": {
+            "post": {
+                "summary": "Http Read File",
+                "description": "HTTP endpoint to read file contents via the MCP server.\nThis allows n8n and other tools to easily read files with proper access control.",
+                "operationId": "http_read_file_api_read_file_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReadFileRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/write-file": {
+            "post": {
+                "summary": "Http Write File",
+                "description": "HTTP endpoint to write file contents via the MCP server.\nThis allows n8n and other tools to easily write files with proper access control.",
+                "operationId": "http_write_file_api_write_file_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WriteFileRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/list-directory": {
+            "post": {
+                "summary": "Http List Directory",
+                "description": "HTTP endpoint to list directory contents via the MCP server.\nThis allows n8n and other tools to easily list directories with proper access control.",
+                "operationId": "http_list_directory_api_list_directory_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ListDirectoryRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/access-info": {
+            "get": {
+                "summary": "Http Get Access Info",
+                "description": "HTTP endpoint to get access control information.\nShows which directories are configured for read-only and read-write access.",
+                "operationId": "http_get_access_info_api_access_info_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/health": {
+            "get": {
+                "summary": "Health Check",
+                "description": "Health check endpoint",
+                "operationId": "health_check_api_health_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "ListDirectoryRequest": {
+                "properties": {
+                    "directory_path": {
+                        "type": "string",
+                        "title": "Directory Path"
+                    },
+                    "pattern": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Pattern"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "directory_path"
+                ],
+                "title": "ListDirectoryRequest"
+            },
+            "ReadFileRequest": {
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "title": "File Path"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file_path"
+                ],
+                "title": "ReadFileRequest"
+            },
+            "RunCommandRequest": {
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "title": "Command"
+                    },
+                    "working_directory": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Working Directory"
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "title": "Timeout",
+                        "default": 30
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "command"
+                ],
+                "title": "RunCommandRequest"
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            },
+            "WriteFileRequest": {
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "title": "File Path"
+                    },
+                    "content": {
+                        "type": "string",
+                        "title": "Content"
+                    },
+                    "create_dirs": {
+                        "type": "boolean",
+                        "title": "Create Dirs",
+                        "default": false
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file_path",
+                    "content"
+                ],
+                "title": "WriteFileRequest"
+            }
+        }
+    }
+}

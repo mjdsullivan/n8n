@@ -1,0 +1,241 @@
+{
+  "name": "Anthropic Usage Monitor (via MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Runs daily at 9:00 AM. Change the cron expression to adjust timing."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/run-command",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"command\": \"cd /Users/matt/Github/n8n/scripts/monitoring && ./check_anthropic_usage.sh\",\n  \"timeout\": 60\n}",
+        "options": {}
+      },
+      "id": "call-mcp-server",
+      "name": "Call MCP Server",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Calls the FastMCP server to run the usage check script"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the stdout from the MCP server response\nconst stdout = $input.item.json.stdout;\nconst parsedData = JSON.parse(stdout);\n\nreturn {\n  json: parsedData\n};"
+      },
+      "id": "parse-json",
+      "name": "Parse JSON Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Parses the JSON output from the script"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "threshold-check",
+              "leftValue": "={{ $json.exceeds_threshold }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-exceeds-threshold",
+      "name": "Exceeds $40?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Checks if usage exceeds $40 threshold"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-webhook-url-here.com/alert",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "alert_type",
+              "value": "anthropic_usage_exceeded"
+            },
+            {
+              "name": "total_cost",
+              "value": "={{ $json.total_cost_usd }}"
+            },
+            {
+              "name": "threshold",
+              "value": "={{ $json.threshold_usd }}"
+            },
+            {
+              "name": "message",
+              "value": "={{ $json.message }}"
+            },
+            {
+              "name": "period",
+              "value": "={{ $json.start_date }} to {{ $json.end_date }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "send-alert-webhook",
+      "name": "Send Alert (Webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        200
+      ],
+      "notesInFlow": true,
+      "notes": "Sends alert via webhook. Replace URL with your webhook endpoint."
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@yourdomain.com",
+        "toEmail": "your-email@example.com",
+        "subject": "⚠️ Anthropic Usage Alert: Threshold Exceeded",
+        "text": "=Your Anthropic API usage has exceeded the threshold!\n\n💰 Total Cost: ${{ $json.total_cost_usd }}\n📊 Threshold: ${{ $json.threshold_usd }}\n📅 Period: {{ $json.start_date }} to {{ $json.end_date }}\n\n{{ $json.message }}",
+        "options": {}
+      },
+      "id": "send-alert-email",
+      "name": "Send Alert (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        400
+      ],
+      "notesInFlow": true,
+      "notes": "Sends alert via email. Configure your email credentials in n8n settings.",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "log",
+        "message": "=Usage check completed. Total: ${{ $json.total_cost_usd }} - Within threshold ✓"
+      },
+      "id": "log-success",
+      "name": "Log Success",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        600
+      ],
+      "notesInFlow": true,
+      "notes": "Logs when usage is within threshold"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Call MCP Server",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call MCP Server": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Output": {
+      "main": [
+        [
+          {
+            "node": "Exceeds $40?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exceeds $40?": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Webhook)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Alert (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2025-11-15T00:00:00.000Z",
+  "versionId": "2"
+}
