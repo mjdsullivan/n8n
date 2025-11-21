@@ -3,6 +3,25 @@
 
 set -e
 
+# Check for docker-compose or docker compose
+if ! command -v docker-compose &> /dev/null; then
+    if docker compose version &> /dev/null 2>&1; then
+        alias docker-compose='docker compose'
+        shopt -s expand_aliases
+    else
+        echo "❌ Error: Neither 'docker-compose' nor 'docker compose' found"
+        echo ""
+        if [[ "$OSTYPE" == "darwin"* ]]; then
+            echo "On macOS, install Docker Desktop which includes Docker Compose:"
+            echo "   https://www.docker.com/products/docker-desktop"
+        else
+            echo "Please install Docker Compose:"
+            echo "   https://docs.docker.com/compose/install/"
+        fi
+        exit 1
+    fi
+fi
+
 echo "🚀 Starting n8n + Ollama + FastMCP Server"
 echo ""
 

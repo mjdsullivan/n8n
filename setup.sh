@@ -131,15 +131,29 @@ echo ""
 
 # Check if .env exists
 if [ ! -f .env ]; then
-    echo "⚠️  .env file not found. Copying from .env.example..."
-    cp .env.example .env
-    echo "✅ .env file created."
     echo ""
-    echo "📝 Please review .env and update with your settings:"
+    echo "❌ ERROR: .env file not found!"
+    echo ""
+    echo "📝 Please create a .env file by copying from .env.example:"
+    echo "   cp .env.example .env"
+    echo ""
+    echo "Then update the .env file with your settings:"
     echo "   - Port numbers"
     echo "   - Directory paths for RO/RW access"
     echo ""
-    read -p "Press Enter to continue after reviewing .env..."
+    read -p "Would you like me to create .env from .env.example now? (y/n) " -n 1 -r
+    echo ""
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        cp .env.example .env
+        echo "✅ .env file created."
+        echo ""
+        echo "📝 Please review and update .env with your settings before continuing."
+        echo ""
+        read -p "Press Enter to continue after reviewing .env..."
+    else
+        echo "❌ Setup cannot continue without .env file. Exiting."
+        exit 1
+    fi
 fi
 
 # Create Python virtual environment (skip if already created by uv)
